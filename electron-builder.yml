@@ -1,0 +1,26 @@
+appId: com.metavault.desktop
+productName: MetaVault
+copyright: Copyright © 2026 MetaVault
+directories:
+  output: release
+files:
+  - dist/**/*
+  - electron/**/*
+  - package.json
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+    - target: portable
+      arch:
+        - x64
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  artifactName: MetaVault-Setup-${version}.${ext}
+portable:
+  artifactName: MetaVault-Portable-${version}.${ext}
