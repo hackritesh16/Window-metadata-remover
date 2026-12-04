@@ -5,11 +5,15 @@ on:
     branches:
       - main
       - master
+    tags:
+      - "v*"
   workflow_dispatch:
 
 jobs:
   build-windows-exe:
     runs-on: windows-latest
+    permissions:
+      contents: write
 
     steps:
       - name: Checkout repository
@@ -39,10 +43,14 @@ jobs:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
         run: npx electron-builder --win --x64 --publish never
 
-      - name: Upload Windows EXE artifacts
-        uses: actions/upload-artifact@v4
+      - name: Publish Direct EXE to GitHub Releases (No ZIP)
+        uses: softprops/action-gh-release@v2
         with:
-          name: MetaVault-Windows-EXE
-          path: |
-            release/*.exe
-          if-no-files-found: error
+          tag_name: v1.0.${{ github.run_number }}
+          name: MetaVault Windows v1.0.${{ github.run_number }}
+          make_latest: true
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          files: |
+            release/MetaVault-Setup-*.exe
+            release/MetaVault-Portable-*.exe
