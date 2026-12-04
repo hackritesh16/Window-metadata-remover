@@ -49,12 +49,15 @@ async function createSampleJpegWithExifAndGps(now: number): Promise<WorkspaceFil
   const blob = await new Promise<Blob>((res) => canvas.toBlob((b) => res(b!), 'image/jpeg', 0.92));
   const rawJpeg = new Uint8Array(await blob.arrayBuffer());
 
-  // Inject real APP1 EXIF segment containing Artist, Copyright, Make, Model, Software, DateTimeOriginal & GPS (37.7749 N, 122.4194 W)
+  // Inject real APP1 EXIF segment (Artist, Copyright, Make, Model, Software, DateTimeOriginal & GPS)
+  // AND real APP11 JUMBF / C2PA Content Credentials segment
   const app1 = buildSampleExifWithGps();
-  const out = new Uint8Array(rawJpeg.length + app1.length);
+  const app11 = buildSampleJpegC2paApp11();
+  const out = new Uint8Array(rawJpeg.length + app1.length + app11.length);
   out.set(rawJpeg.subarray(0, 2), 0);
   out.set(app1, 2);
-  out.set(rawJpeg.subarray(2), 2 + app1.length);
+  out.set(app11, 2 + app1.length);
+  out.set(rawJpeg.subarray(2), 2 + app1.length + app11.length);
 
   return {
     id: `sample_jpg_${now}`,
@@ -67,6 +70,29 @@ async function createSampleJpegWithExifAndGps(now: number): Promise<WorkspaceFil
     bytes: out,
     origin: 'GENERATED',
   };
+}
+
+function buildSampleJpegC2paApp11(): Uint8Array {
+  const enc = new TextEncoder();
+  const c2paPayload = enc.encode(
+    JSON.stringify({
+      type: 'c2pa.claim',
+      claim_generator: 'Leica Q3 / C2PA Signer 1.4',
+      assertions: ['c2pa.actions', 'stds.exif'],
+      signature: 'c2pa.signature (ES256)',
+    })
+  );
+  // JPEG APP11 JUMBF header: 'JP' (0x4A 0x50) + En (2B) + Z (4B) + 'jumb' box + 'c2pa' label
+  const boxHeader = enc.encode('JP\x00\x01\x00\x00\x00\x01jumbc2pa');
+  const segLen = 2 + boxHeader.length + c2paPayload.length;
+  const app11 = new Uint8Array(2 + segLen);
+  app11[0] = 0xff;
+  app11[1] = 0xeb;
+  app11[2] = (segLen >> 8) & 0xff;
+  app11[3] = segLen & 0xff;
+  app11.set(boxHeader, 4);
+  app11.set(c2paPayload, 4 + boxHeader.length);
+  return app11;
 }
 
 function buildSampleExifWithGps(): Uint8Array {

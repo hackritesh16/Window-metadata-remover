@@ -45,6 +45,9 @@ function scanJpegJumbfC2pa(bytes: Uint8Array): MetadataField[] {
   if (bytes.length < 4 || bytes[0] !== 0xff || bytes[1] !== 0xd8) return fields;
   let pos = 2;
   let app11Count = 0;
+  let totalC2paBytes = 0;
+  const detectedDetails: string[] = [];
+
   while (pos + 4 < bytes.length) {
     if (bytes[pos] !== 0xff) break;
     const marker = bytes[pos + 1];
@@ -60,11 +63,35 @@ function scanJpegJumbfC2pa(bytes: Uint8Array): MetadataField[] {
       app11Count++;
       const payload = bytes.subarray(pos + 4, pos + 2 + segLen);
       const ascii = new TextDecoder('latin1').decode(payload);
-      const hasC2pa = ascii.includes('c2pa') || ascii.includes('jumb');
+      const lower = ascii.toLowerCase();
+      const hasC2pa =
+        lower.includes('c2pa') ||
+        lower.includes('jumb') ||
+        lower.includes('c2ma') ||
+        lower.includes('c2cl') ||
+        lower.includes('c2cs');
       if (hasC2pa) {
+        totalC2paBytes += segLen;
+        if (lower.includes('c2pa.claim')) detectedDetails.push('c2pa.claim');
+        if (lower.includes('c2pa.actions')) detectedDetails.push('c2pa.actions');
+        if (lower.includes('c2pa.signature')) detectedDetails.push('c2pa.signature');
+        if (lower.includes('c2pa.assertions')) detectedDetails.push('c2pa.assertions');
+
+        const genMatch = ascii.match(/claim_generator["':=\s]+([A-Za-z0-9._/\- ]{3,48})/i);
+        if (genMatch?.[1]) {
+          fields.push({
+            key: `c2pa.generator.${app11Count}`,
+            label: 'C2PA Claim Generator',
+            value: genMatch[1].trim(),
+            category: 'C2PA',
+            editable: false,
+            removable: true,
+          });
+        }
+
         fields.push({
           key: `c2pa.app11.${app11Count}`,
-          label: `JUMBF / C2PA Segment #${app11Count}`,
+          label: `JUMBF / C2PA APP11 Segment #${app11Count}`,
           value: `${segLen} bytes (Content Credentials manifest)`,
           category: 'C2PA',
           editable: false,
@@ -74,6 +101,19 @@ function scanJpegJumbfC2pa(bytes: Uint8Array): MetadataField[] {
     }
     pos += 2 + segLen;
   }
+
+  if (detectedDetails.length > 0) {
+    const unique = Array.from(new Set(detectedDetails));
+    fields.unshift({
+      key: 'c2pa.manifestSummary',
+      label: 'C2PA Manifest Boxes',
+      value: `${unique.join(', ')} (${totalC2paBytes} bytes total)`,
+      category: 'C2PA',
+      editable: false,
+      removable: true,
+    });
+  }
+
   return fields;
 }
 
@@ -128,10 +168,10 @@ function scanPngChunks(bytes: Uint8Array): MetadataField[] {
         editable: false,
         removable: true,
       });
-    } else if (type === 'caBX') {
+    } else if (type === 'caBX' || type === 'jumb') {
       fields.push({
-        key: 'png.caBX',
-        label: 'C2PA Content Credentials (caBX)',
+        key: `png.${type}`,
+        label: `C2PA Content Credentials (${type})`,
         value: `${len} bytes`,
         category: 'C2PA',
         editable: false,
@@ -191,6 +231,15 @@ function scanWebpChunks(bytes: Uint8Array): MetadataField[] {
         label: 'WebP XMP Chunk',
         value: xml.slice(0, 400),
         category: xml.toLowerCase().includes('c2pa') ? 'C2PA' : 'XMP',
+        editable: false,
+        removable: true,
+      });
+    } else if (fourcc === 'C2PA' || fourcc === 'JUMB') {
+      fields.push({
+        key: `webp.${fourcc}`,
+        label: `WebP Content Credentials (${fourcc})`,
+        value: `${size} bytes`,
+        category: 'C2PA',
         editable: false,
         removable: true,
       });
@@ -275,7 +324,13 @@ export async function readImageMetadata(
           const key = editableDef ? editableDef.key : `${prefix}.${tag}`;
           if (seenKeys.has(key)) continue;
           seenKeys.add(key);
-          const isC2pa = tag.toLowerCase().includes('c2pa') || val.toLowerCase().includes('c2pa');
+          const lowerTag = tag.toLowerCase();
+          const lowerVal = val.toLowerCase();
+          const isC2pa =
+            lowerTag.includes('c2pa') ||
+            lowerVal.includes('c2pa') ||
+            lowerTag.includes('contentcredentials') ||
+            lowerVal.includes('contentcredentials');
           fields.push({
             key,
             label: editableDef ? editableDef.label : tag,
@@ -395,7 +450,7 @@ function stripJpegSegments(bytes: Uint8Array, stripApp1To15AndCom: boolean): Uin
 
 function stripPngChunks(bytes: Uint8Array): Uint8Array {
   if (bytes.length < 8) throw new Error('Invalid PNG file.');
-  const stripTypes = new Set(['tEXt', 'zTXt', 'iTXt', 'eXIf', 'tIME', 'caBX', 'pHYs']);
+  const stripTypes = new Set(['tEXt', 'zTXt', 'iTXt', 'eXIf', 'tIME', 'caBX', 'jumb', 'pHYs']);
   const out: Uint8Array[] = [bytes.subarray(0, 8)];
   let pos = 8;
   while (pos + 12 <= bytes.length) {
@@ -425,7 +480,7 @@ function stripWebpChunks(bytes: Uint8Array): Uint8Array {
     const size = readUint32LE(bytes, pos + 4);
     const padded = size + (size % 2);
     const total = Math.min(8 + padded, bytes.length - pos);
-    if (fourcc !== 'EXIF' && fourcc !== 'XMP ') {
+    if (fourcc !== 'EXIF' && fourcc !== 'XMP ' && fourcc !== 'C2PA' && fourcc !== 'JUMB') {
       const chunk = new Uint8Array(bytes.subarray(pos, pos + total));
       if (fourcc === 'VP8X' && chunk.length >= 12) {
         // Clear EXIF (bit 3) and XMP (bit 2) flags in VP8X header byte 8

@@ -54,6 +54,20 @@ export async function readPdfMetadata(
         removable: true,
       });
     }
+
+    const afRef = doc.catalog.get(PDFName.of('AF'));
+    const rawAscii = new TextDecoder('latin1').decode(bytes);
+    const hasC2paSig = rawAscii.toLowerCase().includes('c2pa') || rawAscii.toLowerCase().includes('jumb');
+    if (afRef || hasC2paSig) {
+      fields.push({
+        key: 'pdf.c2pa',
+        label: 'C2PA / Content Credentials Manifest',
+        value: afRef ? 'Embedded in PDF Catalog (/AF Associated File)' : 'Detected C2PA / JUMBF stream',
+        category: 'C2PA',
+        editable: false,
+        removable: true,
+      });
+    }
   } catch (err) {
     warnings.push(`PDF metadata warning: ${err instanceof Error ? err.message : String(err)}`);
   }
@@ -92,13 +106,14 @@ export async function removePdfMetadata(bytes: Uint8Array): Promise<{ bytes: Uin
   doc.setCreator('');
   doc.setProducer('');
 
-  // Clear Info dictionary entries and Catalog XMP Metadata stream
+  // Clear Info dictionary entries, Catalog XMP Metadata stream, and /AF Associated Files (C2PA)
   const infoRef = doc.context.trailerInfo.Info;
   if (infoRef instanceof PDFRef) {
     doc.context.delete(infoRef);
     delete doc.context.trailerInfo.Info;
   }
   doc.catalog.delete(PDFName.of('Metadata'));
+  doc.catalog.delete(PDFName.of('AF'));
 
   const out = await doc.save();
   return {
