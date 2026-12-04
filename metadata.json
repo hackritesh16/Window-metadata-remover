@@ -1,0 +1,6 @@
+{
+  "name": "MetaVault",
+  "description": "Local file metadata inspection, editing, removal, verification, and media conversion studio.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
