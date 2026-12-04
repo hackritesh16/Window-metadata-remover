@@ -1,12 +1,16 @@
 appId: com.metavault.desktop
 productName: MetaVault
 copyright: Copyright © 2026 MetaVault
+asar: true
+npmRebuild: false
+buildDependenciesFromSource: false
 directories:
   output: release
 files:
   - dist/**/*
   - electron/**/*
   - package.json
+  - "!node_modules/**/*"
 win:
   target:
     - target: nsis

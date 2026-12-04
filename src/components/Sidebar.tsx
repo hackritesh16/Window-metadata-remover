@@ -42,10 +42,10 @@ export function Sidebar({ currentPage, onSelectPage, activeFile, batchCount }: S
             <Shield className="w-5 h-5" />
           </div>
           <div className="min-w-0">
-            <div className="font-display font-bold text-base tracking-tight text-slate-900 dark:text-slate-100 truncate">
+            <div className="font-editorial font-bold text-base tracking-tight text-slate-900 dark:text-slate-100 truncate">
               MetaVault
             </div>
-            <div className="text-xs text-slate-500 dark:text-slate-400 truncate">
+            <div className="font-compact text-xs text-slate-500 dark:text-slate-400 truncate">
               Local Privacy Studio
             </div>
           </div>
@@ -70,7 +70,7 @@ export function Sidebar({ currentPage, onSelectPage, activeFile, batchCount }: S
                   <Icon className="w-4 h-4 shrink-0" />
                   <span className="truncate">{item.title}</span>
                 </span>
-                <span className="text-[11px] font-mono tabular-nums text-slate-400 dark:text-slate-500 shrink-0">
+                <span className="font-compact text-[11px] text-slate-400 dark:text-slate-500 shrink-0">
                   {item.id === 'BATCH' && batchCount > 0 ? batchCount : item.shortcut}
                 </span>
               </button>
